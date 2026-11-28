@@ -40,6 +40,14 @@ rebuild:
     sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure
     sudo systemctl restart home-manager-richard.service
 
+# Rebuild NixOS using only what's already in the local nix store - no fmt
+# (fetches shfmt/ruff via `nix run`), fails instead of reaching the network
+# for anything missing (flake inputs, substitutes, source fetches)
+rebuild-offline:
+    nix flake check ./nix-config --impure --offline
+    sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure --offline
+    sudo systemctl restart home-manager-richard.service
+
 # Roll back to the previous NixOS generation
 rollback:
     sudo nixos-rebuild switch --rollback
