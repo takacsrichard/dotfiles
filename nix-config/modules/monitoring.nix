@@ -19,6 +19,7 @@
       smartmontools
       bash
       coreutils
+      jq
     ];
     serviceConfig = {
       Type = "oneshot";

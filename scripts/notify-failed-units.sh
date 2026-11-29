@@ -18,7 +18,7 @@ if [[ -n "$new" ]]; then
     echo "$(date +%s),$unit" >>"$log_csv"
   done <<<"$new"
   {
-    echo "Subject: systemd unit(s) failed: $(echo "$new" | tr '\n' ' ')"
+    echo "Subject: [NIXOS] Failed: $(echo "$new" | paste -sd, -)"
     echo "To: $to"
     echo
     echo "newly failed units:"

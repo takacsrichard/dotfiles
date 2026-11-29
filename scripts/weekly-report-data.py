@@ -13,6 +13,7 @@ from pathlib import Path
 
 DISKS_JSON = "/home/richard/dashboard/data/disks.json"
 SMART_JSON = "/home/richard/dashboard/data/smartctl.json"
+SMART_HISTORY_CSV = "/home/richard/sys/trackers/smart-history.csv"
 TYPING_DB = "/home/richard/sys/trackers/keylog/typing.sqlite"
 BT_CSV = "/home/richard/sys/trackers/bluetooth.csv"
 BT_POLL_SEC = 120
@@ -64,7 +65,49 @@ def smart():
     used_pct = log.get("percentage_used")
     hours = log.get("power_on_hours")
     errors = log.get("media_errors", 0)
+    spare = log.get("available_spare")
+    unsafe = log.get("unsafe_shutdowns")
     print(f"nvme: {used_pct}% endurance used, {hours} power-on hours, {errors} media errors")
+    print(f"nvme: available spare {spare}%, {unsafe} unsafe shutdowns (lifetime)")
+
+    # weekly deltas from smart-history.csv (ssd/hdd skipped entirely - both
+    # are USB enclosures whose bridge chips don't forward SMART passthrough,
+    # confirmed via smartctl -d sat -T permissive on both, so there's no
+    # history to report for them)
+    try:
+        rows = list(csv.reader(open(SMART_HISTORY_CSV, encoding="utf-8")))
+    except OSError:
+        rows = []
+    if len(rows) < 2:
+        print("data written/read this week: n/a (just started logging)")
+        return
+
+    import datetime
+    def closest_to(days_ago):
+        target = datetime.date.today() - datetime.timedelta(days=days_ago)
+        best = min(rows, key=lambda r: abs((datetime.date.fromisoformat(r[0]) - target).days))
+        return best if abs((datetime.date.fromisoformat(best[0]) - target).days) <= 3 else None
+
+    latest = rows[-1]
+    week_ago = closest_to(7)
+    two_weeks_ago = closest_to(14)
+
+    def units_to_gb(units):
+        return units * 512000 / 1e9
+
+    if week_ago:
+        written_delta = units_to_gb(int(latest[1]) - int(week_ago[1]))
+        read_delta = units_to_gb(int(latest[2]) - int(week_ago[2]))
+        unsafe_delta = int(latest[3]) - int(week_ago[3])
+        line = f"data written this week: {written_delta:.1f}GB, read: {read_delta:.1f}GB"
+        if two_weeks_ago:
+            pw_written = units_to_gb(int(week_ago[1]) - int(two_weeks_ago[1]))
+            pw_read = units_to_gb(int(week_ago[2]) - int(two_weeks_ago[2]))
+            line += f" (prev wk: {pw_written:.1f}GB written, {pw_read:.1f}GB read)"
+        print(line)
+        print(f"unsafe shutdowns this week: {unsafe_delta}")
+    else:
+        print("data written/read this week: n/a (not enough history yet)")
 
 
 def clean_key(name):
@@ -232,93 +275,104 @@ def battery():
 
 
 def perf():
-    # temperature: our own 5min logger
-    def temp_stats(lo, hi):
-        vals = []
+    # temp/cpu/mem/swap all come from temp-logger.sh's 5min samples now -
+    # sysstat doesn't track this system's zram swap at all, so it's not
+    # used here even for cpu/mem (one consistent source is simpler).
+    # old rows (before cpu/mem/swap were added) only have 2 columns -
+    # handled gracefully, just contribute to temp only.
+    def window_series(lo, hi):
+        temp, cpu, mem, swap = [], [], [], []
         try:
             with open(TEMP_CSV, encoding="utf-8") as f:
                 for line in f:
-                    ts, t = line.strip().split(",")
-                    ts = int(ts)
-                    if lo <= ts < hi:
-                        vals.append(float(t))
+                    parts = line.strip().split(",")
+                    if len(parts) < 2:
+                        continue
+                    ts = int(parts[0])
+                    if not (lo <= ts < hi):
+                        continue
+                    temp.append(float(parts[1]))
+                    if len(parts) >= 5:
+                        if parts[2]:
+                            cpu.append(float(parts[2]))
+                        mem.append(float(parts[3]))
+                        swap.append(float(parts[4]))
         except OSError:
             pass
-        return vals
+        return temp, cpu, mem, swap
 
-    t_this = temp_stats(*THIS_WEEK)
-    t_prev = temp_stats(*PREV_WEEK)
-    if t_this:
-        line = f"temp: avg {sum(t_this)/len(t_this):.0f}C, peak {max(t_this):.0f}C"
-        if t_prev:
-            line += f" (prev wk: avg {sum(t_prev)/len(t_prev):.0f}C, peak {max(t_prev):.0f}C)"
+    t_this, c_this, m_this, s_this = window_series(*THIS_WEEK)
+    t_prev, c_prev, m_prev, s_prev = window_series(*PREV_WEEK)
+
+    def fmt(name, this, prev, unit="C"):
+        if not this:
+            return f"{name}: n/a (just started logging)"
+        line = f"{name}: avg {sum(this)/len(this):.0f}{unit}, peak {max(this):.0f}{unit}"
+        if prev:
+            line += f" (prev wk: avg {sum(prev)/len(prev):.0f}{unit}, peak {max(prev):.0f}{unit})"
         else:
             line += " (prev wk: n/a, just started logging)"
-        print(line)
-    else:
-        print("temp: n/a (just started logging)")
-
-    # cpu/mem/swap: sysstat, per-day sa files (reused monthly - fine within a
-    # 2-week window). needs root to read /var/log/sa.
-    def sar_day_stats(day):
-        try:
-            out = subprocess.run(
-                ["sudo", "sadf", "-j", "--", "-u", "-r", "-f", f"/var/log/sa/sa{day:02d}"],
-                capture_output=True, text=True, timeout=15,
-            ).stdout
-            data = json.loads(out)
-            stats = data["sysstat"]["hosts"][0]["statistics"]
-        except (subprocess.SubprocessError, OSError, ValueError, KeyError, IndexError):
-            return [], [], []
-        cpu, mem, swap = [], [], []
-        for sample in stats:
-            if "cpu-load" in sample:
-                for c in sample["cpu-load"]:
-                    if c.get("cpu") == "all":
-                        cpu.append(100 - c["idle"])
-            if "memory" in sample:
-                m = sample["memory"]
-                if m.get("memused-percent") is not None:
-                    mem.append(m["memused-percent"])
-                if m.get("swpused-percent") is not None:
-                    swap.append(m["swpused-percent"])
-        return cpu, mem, swap
-
-    def window_stats(lo, hi):
-        import datetime
-        days = set()
-        d = datetime.date.fromtimestamp(lo)
-        end = datetime.date.fromtimestamp(hi)
-        while d <= end:
-            days.add(d.day)
-            d += datetime.timedelta(days=1)
-        cpu, mem, swap = [], [], []
-        for day in days:
-            c, m, s = sar_day_stats(day)
-            cpu += c
-            mem += m
-            swap += s
-        return cpu, mem, swap
-
-    c_this, m_this, s_this = window_stats(*THIS_WEEK)
-    c_prev, m_prev, s_prev = window_stats(*PREV_WEEK)
-
-    def fmt(name, this, prev):
-        if not this:
-            return f"{name}: n/a (sysstat just enabled, no data yet)"
-        line = f"{name}: avg {sum(this)/len(this):.0f}%, peak {max(this):.0f}%"
-        if prev:
-            line += f" (prev wk: avg {sum(prev)/len(prev):.0f}%, peak {max(prev):.0f}%)"
-        else:
-            line += " (prev wk: n/a)"
         return line
 
-    print(fmt("cpu", c_this, c_prev))
-    print(fmt("mem", m_this, m_prev))
-    print(fmt("swap", s_this, s_prev))
+    print(fmt("temp", t_this, t_prev))
+    print(fmt("cpu", c_this, c_prev, unit="%"))
+    print(fmt("mem", m_this, m_prev, unit="%"))
+    print(fmt("swap", s_this, s_prev, unit="%"))
+
+
+def generations_and_flake_age():
+    import datetime
+    try:
+        out = subprocess.run(
+            ["sudo", "nix-env", "--list-generations", "--profile", "/nix/var/nix/profiles/system"],
+            capture_output=True, text=True, timeout=15,
+        ).stdout
+        gens = []
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[0].isdigit():
+                gens.append((int(parts[0]), f"{parts[1]} {parts[2]}"))
+    except (subprocess.SubprocessError, OSError):
+        gens = []
+
+    if gens:
+        cur_num, cur_when = gens[-1]
+        cur_ts = datetime.datetime.strptime(cur_when, "%Y-%m-%d %H:%M:%S").timestamp()
+        age_h = (NOW - cur_ts) / 3600
+        print(f"generations: {len(gens)} kept, current (#{cur_num}) is {age_h:.1f}h old")
+    else:
+        print("generations: unavailable")
+
+    try:
+        lock = json.load(open("/home/richard/dotfiles/nix-config/flake.lock", encoding="utf-8"))
+        last_mod = lock["nodes"]["nixpkgs"]["locked"]["lastModified"]
+        age_d = (NOW - last_mod) / 86400
+        print(f"nixpkgs input: {age_d:.1f} days old")
+    except (OSError, ValueError, KeyError):
+        print("nixpkgs input: unavailable")
+
+    if len(gens) >= 2:
+        target = NOW - WEEK
+        prev_num, _ = min(gens[:-1], key=lambda g: abs(
+            datetime.datetime.strptime(g[1], "%Y-%m-%d %H:%M:%S").timestamp() - target
+        ))
+        try:
+            diff = subprocess.run(
+                ["nvd", "diff",
+                 f"/nix/var/nix/profiles/system-{prev_num}-link",
+                 f"/nix/var/nix/profiles/system-{cur_num}-link"],
+                capture_output=True, text=True, timeout=60,
+            ).stdout
+            print(f"nvd diff (gen #{prev_num} -> #{cur_num}, closest to 7 days ago):")
+            for line in diff.splitlines():
+                print(f"  {line}")
+        except (subprocess.SubprocessError, OSError) as e:
+            print(f"nvd diff unavailable ({e})")
 
 
 def updates():
+    generations_and_flake_age()
+
     try:
         out = subprocess.run(
             ["journalctl", "-u", "nixos-update", "-o", "json", "--since", "-30 days"],

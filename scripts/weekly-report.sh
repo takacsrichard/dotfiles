@@ -4,7 +4,7 @@
 set -uo pipefail
 
 to="takacsrichard121@gmail.com"
-subject="weekly report $(date +%F)"
+subject="[NIXOS] Weekly Report $(date -d '-6 days' +%F)..$(date +%F)"
 data="/home/richard/dotfiles/scripts/weekly-report-data.py"
 
 # cached by storage-size-snapshot.sh (daily) - .snapshots du is too slow
@@ -53,16 +53,42 @@ balance_status() {
   fi
 }
 
-count_done() {
-  journalctl -u "$1" --since "-7 days" -o cat 2>/dev/null | grep -c "$2" || true
+last_success_age() {
+  # journalctl -o short-iso puts an ISO timestamp as the first field, so the
+  # last matching line's age is a simple date -d away - no new logging needed.
+  local unit=$1 pattern=$2 line ts_str ts_epoch
+  line=$(journalctl -u "$unit" -o short-iso --since "-60 days" 2>/dev/null | grep -E "$pattern" | tail -1)
+  [[ -z "$line" ]] && { echo "never (no successful run in last 60 days)"; return; }
+  ts_str=$(echo "$line" | awk '{print $1}')
+  ts_epoch=$(date -d "$ts_str" +%s 2>/dev/null) || { echo "unknown"; return; }
+  awk -v d="$(( $(date +%s) - ts_epoch ))" 'BEGIN{printf "%.1fh ago", d/3600}'
 }
 
-backups_line() {
-  local pdrive ssd hdd
-  pdrive=$(count_done auto-backup '==> Backup done\.')
-  ssd=$(count_done backup-ssd 'Finished restic backup to ssd\.')
-  hdd=$(count_done backup-hdd 'Finished restic backup to hdd\.')
-  echo "Backups this week: $pdrive to pdrive, $ssd to ssd, $hdd to hdd"
+failures_this_week_for() {
+  # reuses failed-units-log.csv (notify-failed-units.sh's own alert log),
+  # same genuinely-failed criterion as the Reliability section.
+  local unit=$1 since_epoch
+  since_epoch=$(date -d '-7 days' +%s)
+  awk -F, -v since="$since_epoch" -v u="$unit.service" '$1 >= since && $2 == u' \
+    /home/richard/sys/trackers/failed-units-log.csv 2>/dev/null | wc -l
+}
+
+backups_section() {
+  local pdrive_age ssd_age hdd_age pdrive_fail ssd_fail hdd_fail
+  pdrive_age=$(last_success_age auto-backup '==> Backup done\.')
+  ssd_age=$(last_success_age backup-ssd 'Finished restic backup to ssd\.')
+  hdd_age=$(last_success_age backup-hdd 'Finished restic backup to hdd\.')
+  pdrive_fail=$(failures_this_week_for auto-backup)
+  ssd_fail=$(failures_this_week_for backup-ssd)
+  hdd_fail=$(failures_this_week_for backup-hdd)
+  echo "pdrive: last success $pdrive_age, $pdrive_fail failures this week"
+  echo "ssd: last success $ssd_age, $ssd_fail failures this week"
+  echo "hdd: last success $hdd_age, $hdd_fail failures this week"
+  echo "restore/verification test: TODO (no restic check/restore-verify job exists yet)"
+}
+
+btrfs_device_stats() {
+  sudo btrfs device stats / 2>/dev/null || echo "unavailable"
 }
 
 failed_units_this_week() {
@@ -90,8 +116,11 @@ $("$data" updates | sed 's/^/  /')
 $("$data" smart | sed 's/^/  /')
   $(scrub_status)
   $(balance_status)
+  btrfs device stats:
+$(btrfs_device_stats | sed 's/^/    /')
 
-<b>$(backups_line)</b>
+<b>Backups</b>
+$(backups_section | sed 's/^/  /')
 
 <b>Reliability</b>
   failed units this week: $(failed_units_this_week | wc -l)

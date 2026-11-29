@@ -11,6 +11,7 @@
       lm_sensors
       jq
       coreutils
+      gawk
     ];
     serviceConfig = {
       Type = "oneshot";

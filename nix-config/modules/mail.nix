@@ -36,6 +36,9 @@
       gnugrep
       systemd
       upower
+      nix
+      nvd
+      btrfs-progs
     ]);
     serviceConfig = {
       Type = "oneshot";

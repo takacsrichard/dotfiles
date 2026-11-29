@@ -18,3 +18,10 @@ done
 
 mkdir -p "$(dirname "$OUT")"
 smartctl -a -j "$DEV" >"$OUT.tmp" && mv "$OUT.tmp" "$OUT"
+
+HIST=/home/richard/sys/trackers/smart-history.csv
+written=$(jq -r '.nvme_smart_health_information_log.data_units_written' "$OUT")
+read_u=$(jq -r '.nvme_smart_health_information_log.data_units_read' "$OUT")
+unsafe=$(jq -r '.nvme_smart_health_information_log.unsafe_shutdowns' "$OUT")
+spare=$(jq -r '.nvme_smart_health_information_log.available_spare' "$OUT")
+echo "$(date +%F),$written,$read_u,$unsafe,$spare" >>"$HIST"
