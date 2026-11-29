@@ -25,4 +25,5 @@ in {
   "restic-password.age".publicKeys=all;
   "rclone-password.age".publicKeys=all;
   "gh-token.age".publicKeys = all;
+  "gmail-app-password.age".publicKeys = all;
 }

@@ -22,22 +22,26 @@ fmt:
 update:
     #!/usr/bin/env zsh
     set -euo pipefail
-    nix flake update nixpkgs nixpkgs-unstable home-manager ragenix nur --flake ~/dotfiles/nix-config
+    stage() { local name=$1; shift; local t0=$(date +%s); "$@"; echo "[timing] $name took $(($(date +%s) - t0))s"; }
+    stage "flake update" nix flake update nixpkgs nixpkgs-unstable home-manager ragenix nur --flake ~/dotfiles/nix-config
     printf "Update pinned R/RStudio packages too? They often aren't cached and rebuild from source. [y/N] "
     read -r ans
     if [[ "$ans" =~ ^[Yy]$ ]]; then
-        nix flake update nixpkgs-r --flake ~/dotfiles/nix-config
+        stage "flake update (R)" nix flake update nixpkgs-r --flake ~/dotfiles/nix-config
     fi
-    just fmt
-    nix flake check ./nix-config --impure
-    sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure
+    stage "fmt" just fmt
+    stage "flake check" nix flake check ./nix-config --impure
+    stage "rebuild" bash -c 'sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure |& nix run nixpkgs#nix-output-monitor --'
     sudo systemctl restart home-manager-richard.service
 
 # Rebuild NixOS and push dotfiles on success
 rebuild:
-    just fmt
-    nix flake check ./nix-config --impure
-    sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure
+    #!/usr/bin/env zsh
+    set -euo pipefail
+    stage() { local name=$1; shift; local t0=$(date +%s); "$@"; echo "[timing] $name took $(($(date +%s) - t0))s"; }
+    stage "fmt" just fmt
+    stage "flake check" nix flake check ./nix-config --impure
+    stage "rebuild" bash -c 'sudo nixos-rebuild switch --flake "path:$HOME/dotfiles?dir=nix-config#nixos" --impure |& nix run nixpkgs#nix-output-monitor --'
     sudo systemctl restart home-manager-richard.service
 
 # Rebuild NixOS using only what's already in the local nix store - no fmt

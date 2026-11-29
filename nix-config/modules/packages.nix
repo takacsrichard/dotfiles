@@ -186,6 +186,7 @@ in
     ffmpeg
     gnucash
     quarto
+    nix-output-monitor
     # R / data science — pinned via nixpkgs-r input (flake.nix), bumped only
     # on request from `just update` since these often rebuild from source
     (pkgs-r.rWrapper.override { packages = rPkgs; })

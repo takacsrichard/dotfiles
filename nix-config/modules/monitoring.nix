@@ -30,10 +30,10 @@
     };
   };
   systemd.timers."smartctl-test" = {
-    description = "run smartctl-test every 5 days";
+    description = "run smartctl-test every 7 days";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "*-*-1/5 03:00:00";
+      OnCalendar = "Sat *-*-* 03:00:00";
       Persistent = true;
     };
   };
@@ -55,10 +55,10 @@
     };
   };
   systemd.timers."btrfs-heatmap" = {
-    description = "run btrfs-heatmap every 2 days";
+    description = "run btrfs-heatmap every 7 days";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "*-*-1/2 03:30:00";
+      OnCalendar = "Sun *-*-* 03:30:00";
       Persistent = true;
     };
   };

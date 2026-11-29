@@ -1,4 +1,4 @@
-{ pkgs, config, ... }:
+{ pkgs, ... }:
 {
   fileSystems."/mnt/hdd" = {
     device = "/dev/disk/by-uuid/00FD-8196";
@@ -44,15 +44,15 @@
   # warning instead or we can never tell if a scrub found/fixed errors
   systemd.services."btrfs-scrub--".serviceConfig.SyslogLevel = "warning";
 
-  # Btrfs: monthly balance to reclaim space from partially-empty block
-  # groups (dusage=50 only rewrites chunks that are <50% full, so this is
-  # cheap). No upstream NixOS module for this yet, so declared by hand
-  # following the same pattern as services.btrfs.autoScrub.
+  # Btrfs: twice-a-month balance to reclaim space from partially-empty block
+  # groups (dusage=70 rewrites chunks that are <70% full). No upstream NixOS
+  # module for this yet, so declared by hand following the same pattern as
+  # services.btrfs.autoScrub.
   systemd.timers."btrfs-balance-root" = {
     description = "regular btrfs balance timer on /";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "Sat *-*-* 16:00:00";
+      OnCalendar = "*-*-1,15 16:00:00";
       AccuracySec = "1d";
       Persistent = true;
     };
@@ -75,7 +75,7 @@
       # journald drops info-level stdout (MaxLevelStore=4 below), so log at
       # warning instead or failures show up with no reason
       SyslogLevel = "warning";
-      ExecStart = "${pkgs.btrfs-progs}/bin/btrfs balance start -dusage=30 /";
+      ExecStart = "${pkgs.btrfs-progs}/bin/btrfs balance start -dusage=70 /";
     };
   };
 
@@ -87,30 +87,18 @@
   # same journald info-level filtering issue as the other two jobs above
   systemd.services.fstrim.serviceConfig.SyslogLevel = "warning";
 
-  # putzfrau: weekly cleanup of caches, nix generations, etc. (see
+  # putzfrau: twice-a-month cleanup of caches, nix generations, etc. (see
   # ~/sys/sys/putzfrau.sh). Persistent=true catches up a missed run if the
   # laptop was off at the scheduled time.
   systemd.timers."putzfrau" = {
-    description = "weekly putzfrau cleanup timer";
+    description = "twice-a-month putzfrau cleanup timer";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "Sat *-*-* 11:00:00";
+      OnCalendar = "*-*-1,15 11:00:00";
       AccuracySec = "1h";
       Persistent = true;
     };
   };
-  # passwordless sudo for the one root-only step in putzfrau.sh (journal vacuum)
-  security.sudo.extraRules = [
-    {
-      users = [ "richard" ];
-      commands = [
-        {
-          command = "${config.systemd.package}/bin/journalctl --vacuum-time=2weeks";
-          options = [ "NOPASSWD" ];
-        }
-      ];
-    }
-  ];
 
   systemd.services."putzfrau" = {
     description = "putzfrau cleanup";
@@ -142,12 +130,12 @@
 
   nix.gc = {
     automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 7d";
+    dates = "*-*-1,15 03:15:00";
+    options = "--delete-older-than 30d";
   };
   nix.optimise = {
     automatic = true;
-    dates = [ "weekly" ];
+    dates = [ "*-*-1,15 03:15:00" ];
   };
 
   # trim richard's `nix profile` history (separate from nix.gc above, which
@@ -164,20 +152,56 @@
     };
   };
   systemd.timers."nix-profile-wipe-history" = {
-    description = "weekly nix profile history trim";
+    description = "twice-a-month nix profile history trim";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnCalendar = "weekly";
+      OnCalendar = "*-*-1,15 03:15:00";
       Persistent = true;
     };
   };
 
+  # journald: uncapped size, no retention time. SystemKeepFree=0 means
+  # journald won't reserve any free space either - deliberate, but means the
+  # journal can in theory grow until the disk is actually full.
   services.journald.extraConfig = ''
-    SystemMaxUse=200M
     SystemKeepFree=0
-    MaxRetentionSec=2weeks
     MaxLevelStore=6
   '';
+
+  # weekly automated `nix flake update` + rebuild, same as running
+  # `just update` manually and answering "N" to the R/RStudio prompt.
+  # Waking the laptop from a full poweroff isn't possible on this hardware
+  # (no S5 RTC wake path - see BIOS/ACPI research), so this just fires if
+  # the laptop happens to be on/awake at the scheduled time, and catches up
+  # on next boot otherwise (Persistent=true).
+  systemd.services."nixos-update" = {
+    description = "weekly automated nix flake update + rebuild";
+    path = [
+      "/run/wrappers"
+    ]
+    ++ (with pkgs; [
+      bash
+      just
+      nix
+      coreutils
+    ]);
+    serviceConfig = {
+      Type = "oneshot";
+      User = "richard";
+      Environment = "HOME=/home/richard";
+      SyslogLevel = "warning";
+      WorkingDirectory = "/home/richard/dotfiles";
+      ExecStart = "${pkgs.bash}/bin/bash -c 'echo N | just update'";
+    };
+  };
+  systemd.timers."nixos-update" = {
+    description = "sunday 2am automated update";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "Sun *-*-* 02:00:00";
+      Persistent = true;
+    };
+  };
 
   # Btrfs: hourly snapshots of /home via snapper
   # persistentTimer ensures one snapshot runs on next boot if laptop was off
