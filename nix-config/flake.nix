@@ -55,6 +55,10 @@
             home-manager.users.richard = import ./home.nix;
             home-manager.extraSpecialArgs = { inherit pkgs-unstable; };
             nixpkgs.config.allowUnfree = true;
+            nixpkgs.config.permittedInsecurePackages = [
+              "libreoffice-25.8.5.2-wrapped"
+              "libreoffice-25.8.5.2"
+            ];
             nixpkgs.overlays = [
               nur.overlays.default
               (import ./overlays/gdu.nix)
