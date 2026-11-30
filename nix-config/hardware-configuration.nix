@@ -25,7 +25,7 @@
   boot.extraModulePackages = [ ];
 
   fileSystems."/" = {
-    device = "/dev/disk/by-uuid/983b320b-bd11-4de7-a8cc-2de24eb8801e";
+    device = "/dev/disk/by-label/root";
     fsType = "btrfs";
     options = [
       "compress=zstd:3"
@@ -34,7 +34,7 @@
   };
 
   fileSystems."/nix" = {
-    device = "/dev/disk/by-uuid/983b320b-bd11-4de7-a8cc-2de24eb8801e";
+    device = "/dev/disk/by-label/root";
     fsType = "btrfs";
     options = [
       "subvol=nix"
@@ -44,7 +44,7 @@
   };
 
   fileSystems."/home" = {
-    device = "/dev/disk/by-uuid/983b320b-bd11-4de7-a8cc-2de24eb8801e";
+    device = "/dev/disk/by-label/root";
     fsType = "btrfs";
     options = [
       "subvol=home"
@@ -54,7 +54,7 @@
   };
 
   fileSystems."/boot" = {
-    device = "/dev/disk/by-uuid/4A4A-7A28";
+    device = "/dev/disk/by-label/NIXBOOT";
     fsType = "vfat";
     options = [
       "fmask=0077"

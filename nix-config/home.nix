@@ -65,6 +65,7 @@ in
     btdu
     smartmontools
     btrfs-heatmap
+    systemctl-tui
 
     # networking & downloads
     curl

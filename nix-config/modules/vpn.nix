@@ -62,6 +62,7 @@ in
   age.identityPaths = [
     "/etc/ssh/ssh_host_ed25519_key"
     "/etc/ssh/ssh_host_rsa_key"
+    "/home/richard/.ssh/id_ed25519"
   ];
 
   age.secrets = {
