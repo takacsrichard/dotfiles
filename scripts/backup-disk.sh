@@ -43,6 +43,7 @@ restic -r "$repo" backup --verbose \
   --exclude "$HOME/.Copy (1) config" \
   --exclude "*.venv*" \
   --exclude "*.lock" \
+  --exclude "$HOME/karakeep/meilisearch/data.ms" \
   "$HOME"
 backup_rc=$?
 
