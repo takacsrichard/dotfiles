@@ -27,6 +27,18 @@ let
     done
   '';
 
+  # eduroam (802.1x) can take longer than network-online.target waits for,
+  # so wg-quick can start before wlp1s0 actually has a default route -- the
+  # first handshake gets lost with no route to the endpoint and the tunnel
+  # comes up wedged. poll for a real default route first.
+  waitForRouteScript = pkgs.writeShellScript "atvpn-wait-for-route" ''
+    for _ in $(seq 1 30); do
+      ip route show default | grep -q . && exit 0
+      sleep 1
+    done
+    echo "atvpn-wait-for-route: no default route after 30s, starting anyway" >&2
+  '';
+
   # manually-downloaded proton wireguard configs, one server each, all
   # started on demand via vpnm (never autostart, that's just atvpn)
   extraVpns = [
@@ -110,7 +122,9 @@ in
     # instead of multi-user.target -- so it fires once nm actually reports
     # online, but doesn't block the login prompt from waiting on it
     wantedBy = lib.mkForce [ "network-online.target" ];
+    path = [ pkgs.iproute2 ];
     serviceConfig = {
+      ExecStartPre = "${waitForRouteScript}";
       ExecStartPost = "${bypassAddScript}";
       ExecStopPre = "${bypassDelScript}";
     };

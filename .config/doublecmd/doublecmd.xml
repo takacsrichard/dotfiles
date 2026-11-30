@@ -158,10 +158,10 @@
   </Toolbars>
   <MainWindow>
     <Position Save="True">
-      <Left>0</Left>
+      <Left>1440</Left>
       <Top>0</Top>
       <Width>960</Width>
-      <Height>492</Height>
+      <Height>1014</Height>
       <PixelsPerInch>96</PixelsPerInch>
       <Maximized>True</Maximized>
       <Splitter>51,3302034428795</Splitter>

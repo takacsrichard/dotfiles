@@ -26,3 +26,6 @@ preserve() {
 
 preserve rate
 preserve charge
+preserve voltage
+preserve time-empty
+preserve time-full

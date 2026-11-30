@@ -39,6 +39,7 @@
       nix
       nvd
       btrfs-progs
+      gawk
     ]);
     serviceConfig = {
       Type = "oneshot";
