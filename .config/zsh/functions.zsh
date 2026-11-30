@@ -1,3 +1,27 @@
+resticgrep() {
+  emulate -L zsh
+  local pattern="$1"
+  local repo="${2:-/mnt/hdd/backups/restic_repo}"
+  local mnt="/tmp/restic-mnt-$$"
+
+  if [[ -z "$pattern" ]]; then
+    echo "usage: resticgrep <pattern> [repo_path]" >&2
+    return 1
+  fi
+
+  mkdir -p "$mnt"
+  RESTIC_PASSWORD_FILE=/run/agenix/restic-password restic -r "$repo" mount "$mnt" &
+  local mpid=$!
+  sleep 2
+
+  rg -uu "$pattern" "$mnt"
+
+  fusermount -u "$mnt"
+  wait "$mpid" 2>/dev/null
+  rmdir "$mnt" 2>/dev/null
+}
+
+
 mathcli() {
     # Resolve the symlink of wolfram to its true location in the Nix store
     local real_wolfram=$(readlink -f $(which wolfram))
