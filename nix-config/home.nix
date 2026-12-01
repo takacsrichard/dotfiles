@@ -53,6 +53,7 @@ in
     tmux
     yazi
     doublecmd
+    p7zip
 
     # system monitoring & disk usage
     fastfetch
