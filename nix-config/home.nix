@@ -765,7 +765,7 @@ in
     '';
 
     "tmux/tmux.conf".text = ''
-      set  -g default-terminal "screen"
+      set  -g default-terminal "tmux-256color"
       setw  -g xterm-keys on
       set  -g default-shell   "${pkgs.zsh}/bin/zsh"
       set  -g base-index      0
