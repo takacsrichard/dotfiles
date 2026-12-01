@@ -41,6 +41,13 @@ let
     ];
   } (builtins.readFile "${trackersDir}/workspaces_tracker.py");
 
+  firefox-history-tracker = pkgs.writers.writePython3Bin "firefox-history-tracker" {
+    flakeIgnore = [
+      "E265"
+      "E501"
+    ];
+  } (builtins.readFile "${trackersDir}/firefox_history.py");
+
   keylog = pkgs.writers.writePython3Bin "keylog" {
     libraries = with pkgs.python3Packages; [ evdev ];
     flakeIgnore = [
@@ -59,6 +66,7 @@ in
     touchpad-irq
     bluetooth-tracker
     workspaces-tracker
+    firefox-history-tracker
     keylog
   ];
 
@@ -163,6 +171,26 @@ in
         StandardOutput = "journal";
         StandardError = "journal";
         SyslogIdentifier = "workspaces-tracker";
+      };
+    };
+
+    # preserves firefox history past its 90-180 day auto-expiry
+    firefox-history-tracker = {
+      description = "Firefox history preserver";
+      wantedBy = [ "default.target" ];
+      after = [ "default.target" ];
+      unitConfig = {
+        StartLimitIntervalSec = "120s";
+        StartLimitBurst = 5;
+      };
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${firefox-history-tracker}/bin/firefox-history-tracker";
+        Restart = "on-failure";
+        RestartSec = "3s";
+        StandardOutput = "journal";
+        StandardError = "journal";
+        SyslogIdentifier = "firefox-history-tracker";
       };
     };
 

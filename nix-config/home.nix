@@ -148,11 +148,32 @@ in
     enableZshIntegration = false;
   };
 
+  programs.atuin = {
+    enable = true;
+    enableZshIntegration = true;
+    settings = {
+      update_check = false;
+    };
+  };
+
   programs.zsh = {
     enable = true;
     enableCompletion = true;
     autosuggestion.enable = false;
     syntaxHighlighting.enable = true;
+    # home-manager's own defaults (append=false, extended=false) write the
+    # whole history file fresh on every shell exit instead of appending
+    # per-command, which is what collapsed ~10k old entries onto one bulk
+    # timestamp on 2026-11-28. append+share+extended fixes that going
+    # forward regardless of what atuin's init script happens to set.
+    history = {
+      size = 100000;
+      save = 100000;
+      append = true;
+      share = true;
+      extended = true;
+      ignoreDups = true;
+    };
     oh-my-zsh = {
       enable = true;
       theme = "";
