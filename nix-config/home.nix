@@ -25,6 +25,7 @@ in
     ./modules/libreoffice.nix
     ./modules/paperless-dump.nix
     ./modules/organizer.nix
+    ./modules/todoist-sweep.nix
   ];
 
   home.username = "richard";

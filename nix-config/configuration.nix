@@ -19,6 +19,7 @@
     ./modules/monitoring.nix
     ./modules/mail.nix
     ./modules/perf.nix
+    ./modules/todoist-secret.nix
   ];
 
   # Run home-manager activation after graphical.target instead of before it,
